@@ -28,43 +28,32 @@ SYSTEM_PROMPT = (
 
 # Bước 1: đọc tài liệu trong thư mục docs/ (file .md, .txt hoặc .pdf)
 def load_documents():
-    docs = []
-    for path in sorted(DOCS_DIR.iterdir()):
-        if path.suffix in (".md", ".txt"):
-            docs.append({"source": path.name, "text": path.read_text(encoding="utf-8")})
-        elif path.suffix == ".pdf":
-            for page_no, page in enumerate(PdfReader(path).pages, 1):
-                docs.append({"source": f"{path.name} trang {page_no}", "text": page.extract_text() or ""})
-    return docs
+    # TODO 1: đọc mọi file trong DOCS_DIR, trả về list các dict {"source": tên, "text": chữ}.
+    # - File .md hoặc .txt: một dict, source = path.name, text = path.read_text(encoding="utf-8")
+    # - File .pdf: mỗi trang một dict, source = f"{path.name} trang {số trang}" (đếm từ 1),
+    #   text = page.extract_text() or ""  (dùng PdfReader(path).pages)
+    # - Duyệt file theo thứ tự tên: sorted(DOCS_DIR.iterdir())
+    raise NotImplementedError("TODO 1: load_documents")
 
 
 # Bước 2: cắt mỗi tài liệu thành các đoạn nhỏ, có gối đầu
 def split_into_chunks(docs):
-    chunks = []
-    step = CHUNK_WORDS - OVERLAP_WORDS
-    for doc in docs:
-        words = doc["text"].split()
-        for start in range(0, len(words), step):
-            chunks.append({"source": doc["source"], "text": " ".join(words[start:start + CHUNK_WORDS])})
-            if start + CHUNK_WORDS >= len(words):
-                break
-    return chunks
+    # TODO 2: cắt chữ của mỗi tài liệu thành các đoạn CHUNK_WORDS chữ, hai đoạn liền nhau gối lên nhau OVERLAP_WORDS chữ.
+    # - Tách chữ: words = doc["text"].split()
+    # - Đoạn sau bắt đầu cách đoạn trước step = CHUNK_WORDS - OVERLAP_WORDS chữ
+    # - Mỗi đoạn là dict {"source": doc["source"], "text": " ".join(các chữ của đoạn)}
+    # - Đoạn nào đã chạm cuối tài liệu thì dừng, đừng tạo thêm đoạn chỉ toàn phần gối
+    raise NotImplementedError("TODO 2: split_into_chunks")
 
 
 # Bước 3: đổi chữ thành vector bằng model embedding của Gemini
 def embed(client, texts, task_type):
-    vectors = []
-    for i in range(0, len(texts), 50):    # gửi mỗi lần 50 đoạn
-        result = client.models.embed_content(
-            model=EMBED_MODEL,
-            contents=texts[i:i + 50],
-            config=types.EmbedContentConfig(task_type=task_type, output_dimensionality=768),
-        )
-        vectors += [e.values for e in result.embeddings]
-    vectors = np.array(vectors, dtype="float32")
-    # Lấy 768 chiều (bản đầy đủ có 3072) thì phải tự chuẩn hoá về độ dài 1,
-    # để phép nhân vô hướng ở Bước 4 chính là độ giống cosine.
-    return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+    # TODO 3: gửi texts sang Gemini để đổi thành vector, trả về ma trận NumPy float32, mỗi hàng dài 1.
+    # - Gửi mỗi lần tối đa 50 đoạn: client.models.embed_content(model=EMBED_MODEL, contents=..., config=...)
+    # - config = types.EmbedContentConfig(task_type=task_type, output_dimensionality=768)
+    # - Vector nằm ở [e.values for e in result.embeddings]
+    # - Chỉ lấy 768 chiều thì Gemini KHÔNG tự chuẩn hoá: chia mỗi hàng cho độ dài của nó (np.linalg.norm)
+    raise NotImplementedError("TODO 3: embed")
 
 
 @st.cache_resource(show_spinner="Đang đọc tài liệu và tạo vector (chỉ chạy lần đầu)...")
@@ -76,21 +65,22 @@ def build_index(_client):
 
 # Bước 4: tìm k đoạn giống câu hỏi nhất
 def search(client, question, chunks, vectors, k=TOP_K):
-    q = embed(client, [question], "RETRIEVAL_QUERY")[0]
-    scores = vectors @ q                       # độ giống của câu hỏi với từng đoạn
-    best = np.argsort(scores)[::-1][:k]        # vị trí k đoạn điểm cao nhất
-    return [{**chunks[i], "score": float(scores[i])} for i in best]
+    # TODO 4: tìm k đoạn giống câu hỏi nhất.
+    # - Mã hoá câu hỏi bằng embed(...) với task_type "RETRIEVAL_QUERY", lấy hàng đầu tiên
+    # - Điểm giống = vectors @ vector_câu_hỏi (vector đã dài 1 nên đây chính là cosine)
+    # - Lấy vị trí k điểm cao nhất (np.argsort, đảo ngược), trả về list dict {**chunks[i], "score": float(điểm)}
+    raise NotImplementedError("TODO 4: search")
 
 
 # Bước 5: ghép tài liệu vào prompt và hỏi Gemini
 def answer(client, question, hits):
-    context = "\n\n".join(f"[{n}] ({h['source']}) {h['text']}" for n, h in enumerate(hits, 1))
-    response = client.models.generate_content(
-        model=CHAT_MODEL,
-        contents=f"TÀI LIỆU:\n{context}\n\nCÂU HỎI: {question}",
-        config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0),
-    )
-    return response.text
+    # TODO 5: ghép các đoạn tìm được vào prompt rồi hỏi Gemini.
+    # - Mỗi đoạn một khối "[n] (source) text", n đếm từ 1, các khối cách nhau một dòng trống
+    # - contents = "TÀI LIỆU:\n{các khối}\n\nCÂU HỎI: {question}"  (tài liệu trước, câu hỏi sau)
+    # - client.models.generate_content(model=CHAT_MODEL, contents=..., config=types.GenerateContentConfig(
+    #       system_instruction=SYSTEM_PROMPT, temperature=0))
+    # - Trả về response.text
+    raise NotImplementedError("TODO 5: answer")
 
 
 def get_api_key():
@@ -115,28 +105,13 @@ with st.sidebar:
     st.write(f"Đã nạp **{len(chunks)} đoạn** từ thư mục `docs/`:")
     st.caption("\n\n".join(sorted({c["source"] for c in chunks})))
 
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-for m in st.session_state.messages:                 # vẽ lại các tin nhắn cũ
-    with st.chat_message(m["role"]):
-        st.markdown(m["content"])
-
-if question := st.chat_input("Ví dụ: Phở bò nấu nước dùng thế nào?"):
-    with st.chat_message("user"):
-        st.markdown(question)
-    st.session_state.messages.append({"role": "user", "content": question})
-
-    with st.chat_message("assistant"):
-        try:
-            with st.spinner("Đang tìm và trả lời..."):
-                hits = search(client, question, chunks, vectors)
-                reply = answer(client, question, hits)
-        except errors.APIError as e:
-            reply = "Gemini đang giới hạn lượt gọi, chờ một phút rồi hỏi lại." if e.code == 429 else f"Lỗi Gemini: {e.message}"
-            hits = []
-        st.markdown(reply)
-        if hits:
-            with st.expander("Các đoạn tài liệu đã dùng"):
-                for n, h in enumerate(hits, 1):
-                    st.markdown(f"**[{n}] {h['source']}** (điểm {h['score']:.2f})\n\n{h['text'][:400]}...")
-    st.session_state.messages.append({"role": "assistant", "content": reply})
+# TODO 6: giao diện chat.
+# - Lần đầu chạy: tạo st.session_state.messages = [] để giữ lịch sử chat
+# - Vẽ lại các tin nhắn cũ: với mỗi m, dùng `with st.chat_message(m["role"]):` rồi st.markdown(m["content"])
+# - Ô nhập: `if question := st.chat_input("..."):`
+#     + hiện câu hỏi trong st.chat_message("user") và thêm vào lịch sử
+#     + trong st.chat_message("assistant"): gọi search rồi answer (bọc trong st.spinner),
+#       hiện câu trả lời, rồi hiện các đoạn đã dùng trong st.expander("Các đoạn tài liệu đã dùng")
+#     + bắt lỗi errors.APIError: e.code == 429 thì báo "chờ một phút rồi hỏi lại"
+#     + thêm câu trả lời vào lịch sử
+st.info("Làm xong TODO 6 thì ô chat sẽ hiện ở đây.")
