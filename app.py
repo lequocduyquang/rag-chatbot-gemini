@@ -1,6 +1,7 @@
 # Chatbot RAG hỏi đáp món ăn Việt Nam: Gemini (miễn phí) + Streamlit.
 # Chạy: streamlit run app.py
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -54,12 +55,19 @@ def split_into_chunks(docs):
 # Bước 3: đổi chữ thành vector bằng model embedding của Gemini
 def embed(client, texts, task_type):
     vectors = []
-    for i in range(0, len(texts), 50):    # gửi mỗi lần 50 đoạn
-        result = client.models.embed_content(
-            model=EMBED_MODEL,
-            contents=texts[i:i + 50],
-            config=types.EmbedContentConfig(task_type=task_type, output_dimensionality=768),
-        )
+    for i in range(0, len(texts), 20):    # gửi mỗi lần 20 đoạn (gói miễn phí giới hạn 30.000 token/phút)
+        for attempt in range(5):
+            try:
+                result = client.models.embed_content(
+                    model=EMBED_MODEL,
+                    contents=texts[i:i + 20],
+                    config=types.EmbedContentConfig(task_type=task_type, output_dimensionality=768),
+                )
+                break
+            except errors.APIError as e:
+                if e.code != 429 or attempt == 4:
+                    raise
+                time.sleep(45)    # hết quota theo phút: chờ rồi gửi lại cùng lô
         vectors += [e.values for e in result.embeddings]
     vectors = np.array(vectors, dtype="float32")
     # Lấy 768 chiều (bản đầy đủ có 3072) thì phải tự chuẩn hoá về độ dài 1,
