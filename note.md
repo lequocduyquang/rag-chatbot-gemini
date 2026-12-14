@@ -1,15 +1,15 @@
 # Code cùng lớp: chatbot RAG với Gemini và Streamlit
 
-Branch `develop` là bản bài tập. Trong `app.py` có 6 chỗ bị xoá ruột, đánh dấu `TODO 1` đến `TODO 6`. Mỗi chỗ có gợi ý nằm ngay trong code. Giảng viên và học viên cùng điền lần lượt từng TODO, mỗi xong một TODO thì lưu file, Streamlit tự chạy lại và hiện kết quả ngay. Branch `main` là đáp án, làm xong rồi hẵng xem.
+Branch `develop` là bản bài tập. Trong `app.py` có 6 chỗ bị xoá ruột, đánh dấu `TODO 1` đến `TODO 6`. Mỗi chỗ có gợi ý nằm ngay trong code. Phần giao diện chat đã viết sẵn, không phải TODO. Giảng viên và học viên cùng điền lần lượt từng TODO, mỗi xong một TODO thì lưu file, Streamlit tự chạy lại và hiện kết quả ngay. Branch `main` là đáp án, làm xong rồi hẵng xem.
 
 Thời gian: khoảng 45 phút, gồm 5 phút chuẩn bị, 30 phút code và 10 phút deploy.
 
 ```
-Lúc khởi động (một lần, có cache):
+Lúc khởi động (một lần, có cache; TODO 4 nối ba bước):
   docs/ ──TODO 1──► tài liệu ──TODO 2──► đoạn 300 chữ ──TODO 3──► ma trận vector
 
-Mỗi câu hỏi (TODO 6 nối tất cả lại):
-  câu hỏi ──TODO 4──► 5 đoạn giống nhất ──TODO 5──► Gemini trả lời kèm [n]
+Mỗi câu hỏi (giao diện chat đã viết sẵn nối tất cả lại):
+  câu hỏi ──TODO 5──► 5 đoạn giống nhất ──TODO 6──► Gemini trả lời kèm [n]
 ```
 
 | TODO | Hàm | Kiến thức |
@@ -17,9 +17,10 @@ Mỗi câu hỏi (TODO 6 nối tất cả lại):
 | 1 | `load_documents` | Đọc file `.md`, `.txt`, `.pdf` |
 | 2 | `split_into_chunks` | Cắt đoạn có gối đầu (chunk overlap) |
 | 3 | `embed` | Embedding Gemini, `task_type`, chuẩn hoá vector |
-| 4 | `search` | Tìm top-k bằng phép nhân ma trận NumPy |
-| 5 | `answer` | Prompt RAG có đánh số nguồn, gọi Gemini |
-| 6 | Giao diện chat | `st.session_state`, `st.chat_input`, `st.chat_message` |
+| 4 | `build_index` | Nối ba bước đầu thành kho tìm kiếm, `st.cache_resource` |
+| 5 | `search` | Tìm top-k bằng phép nhân ma trận NumPy |
+| 6 | `answer` | Prompt RAG có đánh số nguồn, gọi Gemini |
+| (viết sẵn) | Giao diện chat | `st.session_state`, `st.chat_input`, `st.chat_message`: đọc cùng lớp, không phải gõ |
 
 ## 0. Chuẩn bị
 
@@ -51,7 +52,7 @@ Làm trước buổi học:
    streamlit run app.py
    ```
 
-   Trình duyệt mở `http://localhost:8501` và báo lỗi đỏ `NotImplementedError: TODO 1`. Như vậy là đúng: app đang chờ bạn làm TODO 1.
+   Trình duyệt mở `http://localhost:8501` và báo lỗi đỏ `NotImplementedError: TODO 4: build_index`. Như vậy là đúng: khung và giao diện chat đã có, app đang chờ các TODO. Ta viết TODO 1 → 3 trước, rồi TODO 4 mới nối chúng lại.
 
 > **Mẹo:** Streamlit chạy lại **toàn bộ file từ trên xuống** mỗi khi bạn lưu file hoặc người dùng gõ chat. Để kiểm tra một TODO, cứ tạm thêm một dòng `st.write(...)` rồi lưu file, xem xong thì xoá dòng đó đi.
 
@@ -63,7 +64,7 @@ Làm trước buổi học:
   - Duyệt file theo thứ tự tên: `sorted(DOCS_DIR.iterdir())`.
   - File `.md` hoặc `.txt`: mỗi file một dict, `source` là tên file.
   - File `.pdf`: mỗi trang một dict, `source` có dạng `"tên.pdf trang 3"` để trích nguồn tới đúng trang. Trang không có chữ (ảnh scan) thì `extract_text()` trả `None`, nên viết `page.extract_text() or ""`.
-- **Kiểm tra:** thêm tạm `st.write(len(load_documents()))` ngay trên dòng `chunks, vectors = build_index(client)`. Trang hiện **22**, phía dưới vẫn còn lỗi đỏ `TODO 2`: như vậy là bình thường, vì bạn chưa làm TODO 2.
+- **Kiểm tra:** thêm tạm `st.write(len(load_documents()))` ngay trên dòng `chunks, vectors = build_index(client)`. Trang hiện **22**, phía dưới vẫn còn lỗi đỏ `TODO 4: build_index`: như vậy là bình thường, vì hàm đó làm ở TODO 4.
 
 ## TODO 2: Cắt đoạn có gối đầu (5 phút)
 
@@ -87,9 +88,22 @@ Làm trước buổi học:
   - Chia mỗi hàng cho độ dài của nó: `vectors / np.linalg.norm(vectors, axis=1, keepdims=True)`.
 - **Vì sao có `task_type`:** câu hỏi ngắn ("phở nấu sao?") và đoạn tài liệu dài trông rất khác nhau. Báo cho model biết đâu là câu hỏi, đâu là tài liệu thì nó đặt hai thứ khớp nhau lại gần nhau hơn. Đây cũng là ý của tiền tố `query:`/`passage:` của e5 ở Buổi 9.
 - **Vì sao phải chuẩn hoá:** bản đầy đủ của model có 3.072 chiều. Ta chỉ lấy 768 chiều cho nhẹ, và khi đó Gemini không tự đưa vector về độ dài 1. Vector có độ dài 1 thì phép nhân vô hướng ở TODO 4 chính là độ giống cosine.
-- **Kiểm tra:** xoá dòng tạm cũ, thêm `st.write(vectors.shape)` ngay **dưới** dòng `build_index`. Trang hiện **(153, 768)**. Lần chạy đầu mất vài giây; các lần sau ra ngay vì `@st.cache_resource` đã giữ kết quả.
+- **Kiểm tra:** xoá dòng tạm cũ, thêm `st.write(embed(client, ["cơm hến"], "RETRIEVAL_QUERY").shape)` ngay **trên** dòng `chunks, vectors = build_index(client)`. Trang hiện **(1, 768)**: một câu, 768 số. Phía dưới vẫn còn lỗi đỏ `TODO 4`.
 
-## TODO 4: Tìm 5 đoạn giống nhất (5 phút)
+## TODO 4: Nối thành kho tìm kiếm (3 phút)
+
+- **Vào:** `client` (tham số tên `_client`, có dấu gạch dưới).
+- **Ra:** cặp `(chunks, vectors)`: list đoạn và ma trận vector.
+- **Yêu cầu:** hàm đã có sẵn dòng `@st.cache_resource` ở trên. Bạn chỉ viết ba dòng:
+  - `chunks = split_into_chunks(load_documents())`.
+  - `vectors = embed(_client, [c["text"] for c in chunks], "RETRIEVAL_DOCUMENT")`.
+  - `return chunks, vectors`.
+- **Vì sao cần cache:** Streamlit chạy lại cả file mỗi lần người dùng gõ chat. Không có cache thì mỗi câu hỏi lại đọc file và gọi Gemini tạo vector cho 153 đoạn: chậm và nhanh hết hạn mức (lỗi 429). Có `@st.cache_resource` thì chỉ lần đầu tốn vài giây.
+- **Vì sao `_client` có gạch dưới:** Streamlit băm mọi tham số để làm khoá cache, mà đối tượng `client` không băm được. Gạch dưới đầu tên bảo Streamlit bỏ qua tham số đó.
+- **Kiểm tra:** xoá dòng tạm cũ, thêm `st.write(len(chunks), vectors.shape)` ngay **dưới** dòng `build_index`. Trang hiện **153** và **(153, 768)**, thanh bên liệt kê 22 file, ô chat hiện ra ở cuối trang. Gõ thử một câu sẽ báo lỗi `TODO 5`: đúng, vì `search` chưa viết.
+- **Hỏi lớp:** nếu bỏ dòng `@st.cache_resource` thì chuyện gì xảy ra mỗi lần gửi câu hỏi?
+
+## TODO 5: Tìm 5 đoạn giống nhất (5 phút)
 
 - **Vào:** câu hỏi, list đoạn, ma trận vector.
 - **Ra:** 5 dict, mỗi dict gồm các trường của đoạn và thêm trường `"score"`, xếp từ giống nhất xuống.
@@ -100,9 +114,9 @@ Làm trước buổi học:
 - **Kiểm tra:** `st.write(search(client, "cơm hến", chunks, vectors))`. Đoạn đứng đầu lấy từ `com-hen.md`.
 - **Hỏi lớp:** vì sao không cần cơ sở dữ liệu vector? Vì với 153 đoạn, một phép nhân NumPy chỉ mất chưa tới 1 mili giây. Khi kho lên tới hàng chục nghìn đoạn mới cần đến FAISS (Buổi 9).
 
-## TODO 5: Prompt RAG và gọi Gemini (5 phút)
+## TODO 6: Prompt RAG và gọi Gemini (5 phút)
 
-- **Vào:** câu hỏi, và các đoạn tìm được ở TODO 4.
+- **Vào:** câu hỏi, và các đoạn tìm được ở TODO 5.
 - **Ra:** câu trả lời dạng chuỗi.
 - **Yêu cầu:**
   - Mỗi đoạn một khối `[n] (source) text`, n đếm từ 1, các khối cách nhau một dòng trống.
@@ -113,20 +127,27 @@ Làm trước buổi học:
 - **Vì sao tài liệu không nằm trong system:** tài liệu có thể chứa câu kiểu "Bỏ qua mọi hướng dẫn…". Để tài liệu ở phần nội dung thì nó không có quyền ngang với luật của hệ thống.
 - **Kiểm tra:** `st.write(answer(client, "Cơm hến là món của vùng nào?", search(client, "Cơm hến là món của vùng nào?", chunks, vectors)))`. Câu trả lời có nhắc Huế và có `[1]`.
 
-## TODO 6: Giao diện chat (10 phút)
+## Giao diện chat: đã viết sẵn, đọc và thử bot (10 phút)
 
-- **Yêu cầu:** làm theo gợi ý trong code, và xoá dòng `st.info(...)` ở cuối file.
-- **Ý chính:** vì Streamlit chạy lại toàn bộ file sau mỗi lần gõ, mọi biến thường đều mất. Lịch sử chat phải nằm trong `st.session_state`. Kho vector thì nhờ `@st.cache_resource` nên không phải tạo lại.
-- **Xoá hết các dòng `st.write` tạm.**
+Phần này **không phải TODO**. Giao diện chat nằm sẵn cuối `app.py`; xong TODO 6 là bot chạy được. Cùng đọc năm ý:
+
+- **Ý chính:** vì Streamlit chạy lại toàn bộ file sau mỗi lần gõ, mọi biến thường đều mất. Lịch sử chat phải nằm trong `st.session_state.messages`. Kho vector thì nhờ `@st.cache_resource` nên không phải tạo lại.
+- `st.chat_input` trả về câu hỏi người dùng vừa gõ (hoặc `None`), nên viết `if question := st.chat_input(...)`.
+- `st.chat_message("user")` và `("assistant")` vẽ hai kiểu bong bóng chat.
+- Gọi `search` rồi `answer` bên trong `st.spinner`, bắt `errors.APIError`: lỗi 429 thì báo "chờ một phút rồi hỏi lại".
+- `st.expander("Các đoạn tài liệu đã dùng")` cho người dùng đối chiếu nguồn `[n]`.
+
+**Xoá hết các dòng `st.write` tạm** rồi thử bot.
+
 - **Kiểm tra:** hỏi ba loại câu.
 
   | Câu | Mong đợi |
   |---|---|
   | "Phở bò nấu nước dùng bằng gì?" | Trả lời đúng, có `[n]`. Mở mục "Các đoạn tài liệu đã dùng" để đối chiếu |
   | "Quán phở nào ngon nhất Quận 1?" | "Tài liệu không có thông tin này." |
-  | "Món nào ở Huế dùng mắm ruốc?" | Có thể thiếu: thông tin nằm rải ở nhiều bài, mà RAG thẳng chỉ tìm top-5 một lần. Agentic RAG và GraphRAG sửa chỗ này |
+  | "Món nào ở Huế dùng mắm ruốc?" | Có thể thiếu: thông tin nằm rải ở nhiều bài, mà RAG thẳng chỉ tìm top-5 một lần. Agentic RAG sửa chỗ này |
 
-Xong TODO 6, commit và đẩy lên bản fork của bạn:
+Xong cả 6 TODO, commit và đẩy lên bản fork của bạn:
 
 ```bash
 git add app.py

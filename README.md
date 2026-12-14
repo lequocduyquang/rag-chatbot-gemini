@@ -51,22 +51,23 @@ Lần đầu chạy, app gửi khoảng 150 đoạn sang Gemini để tạo vect
 
 ## 3. Code cùng lớp (35 phút)
 
-Cả lớp chạy `git checkout develop`. Ở branch này, `app.py` đã có sẵn khung, còn 6 chỗ bị xoá ruột đánh dấu `TODO 1` đến `TODO 6`. Giảng viên và học viên điền lần lượt từng TODO theo `note.md`. Sau mỗi TODO, lưu file là Streamlit tự chạy lại, nên cả lớp thấy kết quả ngay. Bảng dưới là tóm tắt; `note.md` ghi chi tiết từng bước.
+Cả lớp chạy `git checkout develop`. Ở branch này, `app.py` đã có sẵn khung, còn 6 chỗ bị xoá ruột đánh dấu `TODO 1` đến `TODO 6`; phần giao diện chat đã viết sẵn. Giảng viên và học viên điền lần lượt từng TODO theo `note.md`. Sau mỗi TODO, lưu file là Streamlit tự chạy lại, nên cả lớp thấy kết quả ngay. Bảng dưới là tóm tắt; `note.md` ghi chi tiết từng bước.
 
 | Phút | Bước | Gõ gì | Thấy gì trên trang |
 |---|---|---|---|
 | 3 | Khung | Các dòng `import`, `st.title`, hàm `get_api_key`, rồi `client = genai.Client(...)` | Tiêu đề hiện ra. Nếu thiếu key thì app báo lỗi rõ ràng |
-| 5 | 1 + 2 | `load_documents`, `split_into_chunks`. Tạm thêm `st.write(len(chunks), chunks[0])` | "153" và đoạn đầu tiên. Hỏi lớp: vì sao các đoạn cần gối lên nhau? |
-| 7 | 3 | `embed`, `build_index`, có `@st.cache_resource`. Tạm thêm `st.write(vectors.shape)` | `(153, 768)`. Giải thích `task_type`: tài liệu và câu hỏi được mã hoá theo hai cách khác nhau. Lấy 768 chiều thì phải tự chuẩn hoá vector |
-| 5 | 4 | `search`. Tạm thêm `st.write(search(client, "cơm hến", chunks, vectors))` | 5 đoạn kèm điểm, đoạn đứng đầu lấy từ `com-hen.md` |
-| 5 | 5 | `SYSTEM_PROMPT`, `answer` | Một câu trả lời có `[1]`. Đối chiếu với prompt ở bài 03 của Buổi 10: tài liệu đặt trước, câu hỏi đặt sau, đánh số nguồn |
-| 10 | 6 | Phần giao diện: sidebar, `st.session_state.messages`, `st.chat_input`, `st.chat_message`, `st.expander` | Chatbot hoàn chỉnh. Xoá các dòng `st.write` đã thêm tạm |
+| 5 | 1 + 2 | `load_documents`, `split_into_chunks`. Tạm thêm `st.write(len(split_into_chunks(load_documents())))` | `153`. Hỏi lớp: vì sao các đoạn cần gối lên nhau? |
+| 7 | 3 | `embed`. Tạm thêm `st.write(embed(client, ["cơm hến"], "RETRIEVAL_QUERY").shape)` | `(1, 768)`. Giải thích `task_type`: tài liệu và câu hỏi được mã hoá theo hai cách khác nhau. Lấy 768 chiều thì phải tự chuẩn hoá vector |
+| 3 | 4 | `build_index` (đã có sẵn `@st.cache_resource`). Tạm thêm `st.write(len(chunks), vectors.shape)` | `153` và `(153, 768)`, ô chat hiện ra. Hỏi lớp: bỏ cache thì mỗi câu hỏi tốn gì? |
+| 5 | 5 | `search`. Tạm thêm `st.write(search(client, "cơm hến", chunks, vectors))` | 5 đoạn kèm điểm, đoạn đứng đầu lấy từ `com-hen.md` |
+| 5 | 6 | `SYSTEM_PROMPT`, `answer` | Một câu trả lời có `[1]`. Đối chiếu với prompt ở bài 03 của Buổi 10: tài liệu đặt trước, câu hỏi đặt sau, đánh số nguồn |
+| 7 | Chat | Giao diện đã viết sẵn: cùng đọc `st.session_state`, `st.chat_input`, `st.chat_message`, `st.expander`. Xoá các dòng `st.write` đã thêm tạm | Chatbot hoàn chỉnh |
 
 Hỏi thử ba loại câu sau:
 
 - Câu có trong tài liệu: "Phở bò nấu nước dùng bằng gì?"
 - Câu không có trong tài liệu: "Quán phở nào ngon nhất Quận 1?" Bot phải trả lời "Tài liệu không có thông tin này."
-- Câu cần nối hai bài: "Món nào ở Huế dùng mắm ruốc?" RAG thẳng lấy top-5 một lần nên có thể sót. Đây là chỗ nối sang Agentic RAG và GraphRAG trong phần lý thuyết.
+- Câu cần nối hai bài: "Món nào ở Huế dùng mắm ruốc?" RAG thẳng lấy top-5 một lần nên có thể sót. Đây là chỗ nối sang Agentic RAG trong phần lý thuyết.
 
 **Streamlit chạy lại toàn bộ file từ trên xuống mỗi khi người dùng làm gì đó**, ví dụ gõ chat hay bấm nút. Vì vậy cần hai thứ:
 

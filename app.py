@@ -56,31 +56,36 @@ def embed(client, texts, task_type):
     raise NotImplementedError("TODO 3: embed")
 
 
+# Bước 4: nối Bước 1 → 3 thành kho tìm kiếm (chạy một lần, có cache)
 @st.cache_resource(show_spinner="Đang đọc tài liệu và tạo vector (chỉ chạy lần đầu)...")
 def build_index(_client):
-    chunks = split_into_chunks(load_documents())
-    vectors = embed(_client, [c["text"] for c in chunks], "RETRIEVAL_DOCUMENT")
-    return chunks, vectors
+    # TODO 4: dựng kho tìm kiếm từ các hàm đã viết, trả về (chunks, vectors).
+    # - chunks = cắt các tài liệu đã đọc: split_into_chunks(load_documents())
+    # - vectors = embed(_client, [c["text"] for c in chunks], "RETRIEVAL_DOCUMENT")
+    # - return chunks, vectors
+    # @st.cache_resource ở trên giữ kết quả cho các lần Streamlit chạy lại, nên Gemini chỉ bị gọi một lần.
+    # Tên tham số _client có dấu gạch dưới để Streamlit không băm nó khi làm khoá cache.
+    raise NotImplementedError("TODO 4: build_index")
 
 
-# Bước 4: tìm k đoạn giống câu hỏi nhất
+# Bước 5: tìm k đoạn giống câu hỏi nhất
 def search(client, question, chunks, vectors, k=TOP_K):
-    # TODO 4: tìm k đoạn giống câu hỏi nhất.
+    # TODO 5: tìm k đoạn giống câu hỏi nhất.
     # - Mã hoá câu hỏi bằng embed(...) với task_type "RETRIEVAL_QUERY", lấy hàng đầu tiên
     # - Điểm giống = vectors @ vector_câu_hỏi (vector đã dài 1 nên đây chính là cosine)
     # - Lấy vị trí k điểm cao nhất (np.argsort, đảo ngược), trả về list dict {**chunks[i], "score": float(điểm)}
-    raise NotImplementedError("TODO 4: search")
+    raise NotImplementedError("TODO 5: search")
 
 
-# Bước 5: ghép tài liệu vào prompt và hỏi Gemini
+# Bước 6: ghép tài liệu vào prompt và hỏi Gemini
 def answer(client, question, hits):
-    # TODO 5: ghép các đoạn tìm được vào prompt rồi hỏi Gemini.
+    # TODO 6: ghép các đoạn tìm được vào prompt rồi hỏi Gemini.
     # - Mỗi đoạn một khối "[n] (source) text", n đếm từ 1, các khối cách nhau một dòng trống
     # - contents = "TÀI LIỆU:\n{các khối}\n\nCÂU HỎI: {question}"  (tài liệu trước, câu hỏi sau)
     # - client.models.generate_content(model=CHAT_MODEL, contents=..., config=types.GenerateContentConfig(
     #       system_instruction=SYSTEM_PROMPT, temperature=0))
     # - Trả về response.text
-    raise NotImplementedError("TODO 5: answer")
+    raise NotImplementedError("TODO 6: answer")
 
 
 def get_api_key():
@@ -90,7 +95,8 @@ def get_api_key():
         return os.environ.get("GEMINI_API_KEY")      # hoặc biến môi trường
 
 
-# Bước 6: giao diện chat
+# Giao diện chat: đã viết sẵn, không phải TODO. Streamlit chạy lại cả file mỗi lần gõ,
+# nên lịch sử chat nằm trong st.session_state, còn kho vector được build_index giữ trong cache.
 st.set_page_config(page_title="Chatbot món ăn Việt", page_icon="🍜")
 st.title("🍜 Hỏi đáp món ăn Việt Nam")
 
@@ -105,13 +111,28 @@ with st.sidebar:
     st.write(f"Đã nạp **{len(chunks)} đoạn** từ thư mục `docs/`:")
     st.caption("\n\n".join(sorted({c["source"] for c in chunks})))
 
-# TODO 6: giao diện chat.
-# - Lần đầu chạy: tạo st.session_state.messages = [] để giữ lịch sử chat
-# - Vẽ lại các tin nhắn cũ: với mỗi m, dùng `with st.chat_message(m["role"]):` rồi st.markdown(m["content"])
-# - Ô nhập: `if question := st.chat_input("..."):`
-#     + hiện câu hỏi trong st.chat_message("user") và thêm vào lịch sử
-#     + trong st.chat_message("assistant"): gọi search rồi answer (bọc trong st.spinner),
-#       hiện câu trả lời, rồi hiện các đoạn đã dùng trong st.expander("Các đoạn tài liệu đã dùng")
-#     + bắt lỗi errors.APIError: e.code == 429 thì báo "chờ một phút rồi hỏi lại"
-#     + thêm câu trả lời vào lịch sử
-st.info("Làm xong TODO 6 thì ô chat sẽ hiện ở đây.")
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+for m in st.session_state.messages:                 # vẽ lại các tin nhắn cũ
+    with st.chat_message(m["role"]):
+        st.markdown(m["content"])
+
+if question := st.chat_input("Ví dụ: Phở bò nấu nước dùng thế nào?"):
+    with st.chat_message("user"):
+        st.markdown(question)
+    st.session_state.messages.append({"role": "user", "content": question})
+
+    with st.chat_message("assistant"):
+        try:
+            with st.spinner("Đang tìm và trả lời..."):
+                hits = search(client, question, chunks, vectors)
+                reply = answer(client, question, hits)
+        except errors.APIError as e:
+            reply = "Gemini đang giới hạn lượt gọi, chờ một phút rồi hỏi lại." if e.code == 429 else f"Lỗi Gemini: {e.message}"
+            hits = []
+        st.markdown(reply)
+        if hits:
+            with st.expander("Các đoạn tài liệu đã dùng"):
+                for n, h in enumerate(hits, 1):
+                    st.markdown(f"**[{n}] {h['source']}** (điểm {h['score']:.2f})\n\n{h['text'][:400]}...")
+    st.session_state.messages.append({"role": "assistant", "content": reply})
